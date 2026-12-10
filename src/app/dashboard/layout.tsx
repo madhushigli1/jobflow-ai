@@ -1,4 +1,4 @@
-import { api } from "@/shared/lib/api-client";
+import { getServerApi } from "@/shared/lib/server-api";
 import { Container, Avatar, Progress } from "@/shared/ui";
 import { SubNav } from "@/shared/layout/sub-nav";
 import { dashboardNav } from "@/config/navigation";
@@ -8,7 +8,7 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await api.user.get();
+  const user = await (await getServerApi()).user.get();
 
   return (
     <div className="pb-16">

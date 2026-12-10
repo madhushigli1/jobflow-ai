@@ -1,26 +1,24 @@
 /**
- * Centralized API client. UI components and feature hooks call `api.*`
- * and never touch the data source directly — so swapping this mock for a
- * real backend (fetch/REST) is a single-file change.
+ * Typed client for the JobFlow API. UI components and feature hooks call
+ * `api.*`; server components use `getServerApi()` from `server-api.ts`,
+ * which builds the same client with the visitor's session cookie.
+ *
+ * In the browser every call goes to same-origin `/api/*`, which Next.js
+ * rewrites to the FastAPI backend, so the session cookie stays first-party.
  */
 import type {
   Application,
   ApplicationStage,
+  Company,
   Job,
-  Testimonial,
+  JobDetail,
   UserProfile,
 } from "@/shared/types";
-import {
-  applications as seedApplications,
-  jobs as seedJobs,
-  testimonials as seedTestimonials,
-  user as seedUser,
-} from "./mock-db";
+import { readSse } from "./sse";
 
-/** Standard response envelope, mirroring a real paginated API. */
 export interface ApiResponse<T> {
   data: T;
-  meta?: { total: number; page: number };
+  meta: { total: number; page: number; pageSize: number };
 }
 
 export interface JobQuery {
@@ -30,6 +28,8 @@ export interface JobQuery {
   level?: string[];
   minSalary?: number;
   sort?: "match" | "recent" | "salary";
+  page?: number;
+  pageSize?: number;
 }
 
 export interface AnalyticsSummary {
@@ -37,134 +37,175 @@ export interface AnalyticsSummary {
   responseRate: number;
   interviewRate: number;
   offerRate: number;
-  /** Applications submitted per week (last 8 weeks). */
   weekly: { week: string; applications: number; interviews: number }[];
-  /** Funnel from applied → offer. */
   funnel: { stage: string; value: number }[];
-  /** Applications grouped by work mode. */
   byWorkMode: { label: string; value: number }[];
-  topMatches: Pick<Job, "id" | "title" | "company" | "matchScore">[];
+  topMatches: { id: string; title: string; company: Company; matchScore: number }[];
 }
 
-// Simulate network latency so loading states are real.
-const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-function filterJobs(query: JobQuery = {}): Job[] {
-  let result = [...seedJobs];
-  const { search, workMode, type, level, minSalary, sort } = query;
-
-  if (search?.trim()) {
-    const q = search.toLowerCase();
-    result = result.filter(
-      (j) =>
-        j.title.toLowerCase().includes(q) ||
-        j.company.name.toLowerCase().includes(q) ||
-        j.tags.some((t) => t.toLowerCase().includes(q)) ||
-        j.location.toLowerCase().includes(q),
-    );
-  }
-  if (workMode?.length) result = result.filter((j) => workMode.includes(j.workMode));
-  if (type?.length) result = result.filter((j) => type.includes(j.type));
-  if (level?.length) result = result.filter((j) => level.includes(j.level));
-  if (minSalary) result = result.filter((j) => j.salaryMax >= minSalary);
-
-  switch (sort) {
-    case "recent":
-      result.sort((a, b) => +new Date(b.postedAt) - +new Date(a.postedAt));
-      break;
-    case "salary":
-      result.sort((a, b) => b.salaryMax - a.salaryMax);
-      break;
-    default:
-      result.sort((a, b) => b.matchScore - a.matchScore);
-  }
-  return result;
+export interface ResumeAnalysis {
+  score: number;
+  categories: { label: string; score: number }[];
+  suggestions: { severity: "high" | "medium" | "low"; text: string }[];
+  keywords: { matched: string[]; missing: string[] };
 }
 
-function buildAnalytics(): AnalyticsSummary {
-  const count = (s: ApplicationStage) => seedApplications.filter((a) => a.stage === s).length;
-  const applied = seedApplications.length;
-  const interviews = count("interview") + count("offer");
-  const offers = count("offer");
-  const rejected = count("rejected");
+export interface MatchResult {
+  score: number;
+  matched: string[];
+  missing: string[];
+  summary: string;
+}
+
+export type AiSource = "claude" | "fallback";
+export type Tone = "Professional" | "Friendly" | "Bold";
+
+export interface AiResult<T> {
+  result: T;
+  source: AiSource;
+}
+
+export interface ApplicationPatch {
+  version: number;
+  stage?: ApplicationStage;
+  notes?: string;
+  nextStep?: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly body: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export class ConflictError extends ApiError {
+  constructor(readonly current: Application) {
+    super(409, "This application changed since you loaded it", { current });
+    this.name = "ConflictError";
+  }
+}
+
+export type Transport = (path: string, init: RequestInit) => Promise<Response>;
+
+export function toQueryString(params: JobQuery): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === "" || value === 0) continue;
+    if (Array.isArray(value)) value.forEach((v) => search.append(key, String(v)));
+    else search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+function errorMessage(body: unknown, status: number): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg);
+  }
+  return `Request failed (${status})`;
+}
+
+export function createApi(transport: Transport) {
+  async function send(path: string, init: RequestInit = {}): Promise<Response> {
+    const response = await transport(path, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init.headers },
+    });
+    if (response.ok) return response;
+    const body = await response.json().catch(() => null);
+    if (response.status === 409 && body && typeof body === "object" && "current" in body) {
+      throw new ConflictError((body as { current: Application }).current);
+    }
+    throw new ApiError(response.status, errorMessage(body, response.status), body);
+  }
+
+  async function json<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await send(path, init);
+    return (response.status === 204 ? undefined : await response.json()) as T;
+  }
+
+  const post = <T>(path: string, body?: unknown, init?: RequestInit) =>
+    json<T>(path, {
+      ...init,
+      method: "POST",
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
 
   return {
-    totals: { applications: applied, interviews, offers, rejected },
-    responseRate: Math.round(((interviews + rejected) / applied) * 100),
-    interviewRate: Math.round((interviews / applied) * 100),
-    offerRate: Math.round((offers / applied) * 100),
-    weekly: [
-      { week: "Apr 21", applications: 3, interviews: 0 },
-      { week: "Apr 28", applications: 5, interviews: 1 },
-      { week: "May 05", applications: 4, interviews: 1 },
-      { week: "May 12", applications: 6, interviews: 2 },
-      { week: "May 19", applications: 5, interviews: 2 },
-      { week: "May 26", applications: 7, interviews: 3 },
-      { week: "Jun 02", applications: 6, interviews: 3 },
-      { week: "Jun 09", applications: 8, interviews: 4 },
-    ],
-    funnel: [
-      { stage: "Applied", value: applied },
-      { stage: "Screen", value: 7 },
-      { stage: "Interview", value: interviews },
-      { stage: "Offer", value: offers },
-    ],
-    byWorkMode: [
-      { label: "Remote", value: 6 },
-      { label: "Hybrid", value: 3 },
-      { label: "On-site", value: 1 },
-    ],
-    topMatches: seedJobs
-      .slice()
-      .sort((a, b) => b.matchScore - a.matchScore)
-      .slice(0, 4)
-      .map((j) => ({ id: j.id, title: j.title, company: j.company, matchScore: j.matchScore })),
+    auth: {
+      me: () => json<UserProfile>("/api/auth/me"),
+      login: (email: string, password: string) =>
+        post<UserProfile>("/api/auth/login", { email, password }),
+      signup: (name: string, email: string, password: string) =>
+        post<UserProfile>("/api/auth/signup", { name, email, password }),
+      demo: () => post<UserProfile>("/api/auth/demo"),
+      logout: () => post<void>("/api/auth/logout"),
+    },
+    jobs: {
+      list: (params: JobQuery = {}, init?: RequestInit) =>
+        json<ApiResponse<Job[]>>(`/api/jobs${toQueryString(params)}`, init),
+      get: async (id: string): Promise<JobDetail | null> => {
+        try {
+          return await json<JobDetail>(`/api/jobs/${encodeURIComponent(id)}`);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) return null;
+          throw error;
+        }
+      },
+      related: (id: string) => json<Job[]>(`/api/jobs/${encodeURIComponent(id)}/related`),
+    },
+    applications: {
+      list: () => json<ApiResponse<Application[]>>("/api/applications"),
+      create: (jobId: string, stage: Extract<ApplicationStage, "saved" | "applied">) =>
+        post<Application>("/api/applications", { jobId, stage }),
+      update: (id: string, patch: ApplicationPatch) =>
+        json<Application>(`/api/applications/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(patch),
+        }),
+      remove: (id: string) => json<void>(`/api/applications/${id}`, { method: "DELETE" }),
+    },
+    user: {
+      get: () => json<UserProfile>("/api/users/me"),
+    },
+    analytics: {
+      summary: () => json<AnalyticsSummary>("/api/analytics/summary"),
+    },
+    ai: {
+      analyzeResume: (text: string, signal?: AbortSignal) =>
+        post<AiResult<ResumeAnalysis>>("/api/ai/resume-analysis", { text }, { signal }),
+      scoreMatch: (jobDescription: string, signal?: AbortSignal) =>
+        post<AiResult<MatchResult>>("/api/ai/match", { jobDescription }, { signal }),
+      async coverLetter(
+        input: { jobId: string; tone: Tone; highlight: string },
+        onText: (text: string) => void,
+        signal?: AbortSignal,
+      ): Promise<AiSource> {
+        const response = await send("/api/ai/cover-letter", {
+          method: "POST",
+          body: JSON.stringify(input),
+          signal,
+        });
+        let source: AiSource | null = null;
+        for await (const frame of readSse(response)) {
+          if (frame.type === "delta") onText(frame.text);
+          else if (frame.type === "done") source = frame.source;
+          else if (frame.type === "error") throw new ApiError(502, frame.message, frame);
+        }
+        if (!source) throw new ApiError(502, "The stream ended early. Please try again.", null);
+        return source;
+      },
+    },
   };
 }
 
-export const api = {
-  jobs: {
-    async list(query?: JobQuery): Promise<ApiResponse<Job[]>> {
-      await delay(450);
-      const data = filterJobs(query);
-      return { data, meta: { total: data.length, page: 1 } };
-    },
-    async get(id: string): Promise<Job | null> {
-      await delay(300);
-      return seedJobs.find((j) => j.id === id) ?? null;
-    },
-    async related(id: string): Promise<Job[]> {
-      await delay(200);
-      const job = seedJobs.find((j) => j.id === id);
-      if (!job) return [];
-      return seedJobs
-        .filter((j) => j.id !== id && j.level === job.level)
-        .slice(0, 3);
-    },
-  },
-  applications: {
-    async list(): Promise<ApiResponse<Application[]>> {
-      await delay(400);
-      const data = [...seedApplications];
-      return { data, meta: { total: data.length, page: 1 } };
-    },
-  },
-  user: {
-    async get(): Promise<UserProfile> {
-      await delay(150);
-      return seedUser;
-    },
-  },
-  testimonials: {
-    async list(): Promise<Testimonial[]> {
-      await delay(100);
-      return seedTestimonials;
-    },
-  },
-  analytics: {
-    async summary(): Promise<AnalyticsSummary> {
-      await delay(500);
-      return buildAnalytics();
-    },
-  },
-};
+export type Api = ReturnType<typeof createApi>;
+
+export const api = createApi((path, init) => fetch(path, { ...init, credentials: "same-origin" }));

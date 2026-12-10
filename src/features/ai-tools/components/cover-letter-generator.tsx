@@ -4,10 +4,10 @@ import * as React from "react";
 import { Sparkles, Loader2, Copy, Check } from "lucide-react";
 import { Button, Input, Select } from "@/shared/ui";
 import { cn } from "@/shared/utils/cn";
-import { api } from "@/shared/lib/api-client";
-import { user } from "@/shared/lib/mock-db";
+import { api, ApiError, type AiSource, type Tone } from "@/shared/lib/api-client";
 import type { Job } from "@/shared/types";
-import { generateCoverLetter, type Tone } from "../lib/simulate";
+import { track } from "@/shared/lib/analytics";
+import { AiStatus } from "./ai-status";
 
 const tones: Tone[] = ["Professional", "Friendly", "Bold"];
 
@@ -17,48 +17,46 @@ export function CoverLetterGenerator() {
   const [tone, setTone] = React.useState<Tone>("Professional");
   const [highlight, setHighlight] = React.useState("");
   const [output, setOutput] = React.useState("");
-  const [typed, setTyped] = React.useState("");
   const [generating, setGenerating] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [source, setSource] = React.useState<AiSource | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const controller = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
-    api.jobs.list().then((res) => {
-      setJobs(res.data);
-      setJobId(res.data[0]?.id ?? "");
-    });
+    api.jobs
+      .list({ sort: "match", pageSize: 100 })
+      .then((res) => {
+        setJobs(res.data);
+        setJobId(res.data[0]?.id ?? "");
+      })
+      .catch(() => setError("Could not load roles. Refresh to try again."));
+    return () => controller.current?.abort();
   }, []);
 
-  React.useEffect(() => {
-    if (!output) return;
-    setTyped("");
-    let i = 0;
-    const id = setInterval(() => {
-      i += 4;
-      setTyped(output.slice(0, i));
-      if (i >= output.length) {
-        clearInterval(id);
-        setGenerating(false);
-      }
-    }, 16);
-    return () => clearInterval(id);
-  }, [output]);
-
   async function generate() {
-    const job = jobs.find((j) => j.id === jobId);
-    if (!job) return;
+    if (!jobId) return;
+    controller.current?.abort();
+    const current = new AbortController();
+    controller.current = current;
     setGenerating(true);
     setOutput("");
-    setTyped("");
-    await new Promise((r) => setTimeout(r, 700));
-    setOutput(
-      generateCoverLetter({
-        jobTitle: job.title,
-        company: job.company.name,
-        tone,
-        profile: user,
-        highlight,
-      }),
-    );
+    setSource(null);
+    setError(null);
+    try {
+      const from = await api.ai.coverLetter(
+        { jobId, tone, highlight },
+        (text) => setOutput((prev) => prev + text),
+        current.signal,
+      );
+      setSource(from);
+      track("ai_tool_used", { tool: "cover_letter", source: from });
+    } catch (err) {
+      if (current.signal.aborted) return;
+      setError(err instanceof ApiError ? err.message : "Generation stopped. Please try again.");
+    } finally {
+      if (controller.current === current) setGenerating(false);
+    }
   }
 
   async function copy() {
@@ -121,6 +119,7 @@ export function CoverLetterGenerator() {
           {generating ? <Loader2 className="animate-spin" /> : <Sparkles />}
           {generating ? "Writing…" : output ? "Regenerate" : "Generate"}
         </Button>
+        <AiStatus source={source} error={error} />
       </div>
 
       {/* output */}
@@ -134,9 +133,9 @@ export function CoverLetterGenerator() {
             {copied ? "Copied" : "Copy"}
           </button>
         )}
-        {typed ? (
+        {output ? (
           <pre className="whitespace-pre-wrap font-serif text-base leading-relaxed text-foreground">
-            {typed}
+            {output}
             {generating && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-accent align-middle" />}
           </pre>
         ) : (

@@ -5,15 +5,18 @@ import { motion } from "motion/react";
 import { CalendarClock, GripVertical } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { formatSalary, timeAgo } from "@/shared/utils/format";
-import type { Application } from "@/shared/types";
+import type { Application, ApplicationStage } from "@/shared/types";
+import { stages } from "../types";
 
 export function ApplicationCard({
   application,
   onDragStart,
   onDragEnd,
+  onMove,
   dragging,
 }: {
   application: Application;
+  onMove: (stage: ApplicationStage) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
   dragging: boolean;
@@ -65,9 +68,23 @@ export function ApplicationCard({
         </div>
       )}
 
-      <p className="label mt-2.5 text-muted-foreground/70">
-        Updated {timeAgo(application.timeline.at(-1)?.date ?? application.appliedAt)}
-      </p>
+      <div className="mt-2.5 flex items-center justify-between gap-2">
+        <p className="label text-muted-foreground/70">
+          Updated {timeAgo(application.timeline.at(-1)?.date ?? application.appliedAt)}
+        </p>
+        <select
+          aria-label={`Move ${job.title} at ${job.company.name}`}
+          value={application.stage}
+          onChange={(e) => onMove(e.target.value as ApplicationStage)}
+          className="label border border-foreground bg-background px-1 py-0.5 text-foreground"
+        >
+          {stages.map((stage) => (
+            <option key={stage.id} value={stage.id}>
+              {stage.label}
+            </option>
+          ))}
+        </select>
+      </div>
     </motion.div>
   );
 }

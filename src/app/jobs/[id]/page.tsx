@@ -1,20 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { api } from "@/shared/lib/api-client";
+import { getServerApi } from "@/shared/lib/server-api";
 import { formatSalary } from "@/shared/utils/format";
 import { JobDetail } from "@/features/jobs";
 
 type Params = { params: Promise<{ id: string }> };
 
-/** Prerender a static page for every job at build time. */
-export async function generateStaticParams() {
-  const { data } = await api.jobs.list();
-  return data.map((job) => ({ id: job.id }));
-}
-
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { id } = await params;
-  const job = await api.jobs.get(id);
+  const job = await (await getServerApi()).jobs.get(id).catch(() => null);
   if (!job) return { title: "Job not found" };
   return {
     title: `${job.title} at ${job.company.name}`,
@@ -24,7 +18,12 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function JobDetailPage({ params }: Params) {
   const { id } = await params;
-  const [job, related] = await Promise.all([api.jobs.get(id), api.jobs.related(id)]);
+  const api = await getServerApi();
+  const [job, related, user] = await Promise.all([
+    api.jobs.get(id),
+    api.jobs.related(id).catch(() => []),
+    api.user.get(),
+  ]);
   if (!job) notFound();
-  return <JobDetail job={job} related={related} />;
+  return <JobDetail job={job} related={related} skills={user.skills} />;
 }

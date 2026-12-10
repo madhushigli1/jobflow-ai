@@ -45,6 +45,7 @@ export type ApplicationStage = "saved" | "applied" | "interview" | "offer" | "re
 export interface ApplicationEvent {
   label: string;
   date: string; // ISO
+  kind: string;
 }
 
 export interface Application {
@@ -56,9 +57,24 @@ export interface Application {
   nextStep?: string;
   notes?: string;
   timeline: ApplicationEvent[];
+  /** Optimistic-concurrency version; send it back on every update. */
+  version: number;
+}
+
+export interface ApplicationRef {
+  id: string;
+  stage: ApplicationStage;
+  version: number;
+}
+
+export interface JobDetail extends Job {
+  /** The signed-in user's application for this job, if any. */
+  application: ApplicationRef | null;
 }
 
 export interface UserProfile {
+  id: string;
+  isDemo: boolean;
   name: string;
   title: string;
   location: string;

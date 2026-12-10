@@ -1,5 +1,5 @@
 import { Container, Section, Eyebrow, Reveal, Avatar } from "@/shared/ui";
-import { testimonials } from "@/shared/lib/mock-db";
+import { testimonials } from "../content";
 
 export function Testimonials() {
   return (

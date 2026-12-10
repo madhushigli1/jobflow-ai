@@ -5,8 +5,9 @@ import { motion, AnimatePresence } from "motion/react";
 import { Wand2, Loader2, AlertTriangle, Info, CheckCircle2 } from "lucide-react";
 import { Button, Textarea, ScoreRing, Progress, Badge } from "@/shared/ui";
 import { cn } from "@/shared/utils/cn";
-import { user } from "@/shared/lib/mock-db";
-import { analyzeResume, type ResumeAnalysis } from "../lib/simulate";
+import { api } from "@/shared/lib/api-client";
+import { useAiRequest } from "../lib/use-ai-request";
+import { AiStatus } from "./ai-status";
 
 const SAMPLE = `Senior Frontend Engineer with 6 years building React and Next.js applications.
 Led a redesign that improved Core Web Vitals and cut load time 42%.
@@ -21,16 +22,12 @@ const severityMeta = {
 
 export function ResumeAnalyzer() {
   const [text, setText] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [result, setResult] = React.useState<ResumeAnalysis | null>(null);
+  const run = React.useCallback((signal: AbortSignal) => api.ai.analyzeResume(text, signal), [text]);
+  const { result, source, error, loading, start } = useAiRequest("resume_analysis", run);
+  const tooShort = text.trim().length < 50;
 
-  async function analyze() {
-    if (!text.trim()) return;
-    setLoading(true);
-    setResult(null);
-    await new Promise((r) => setTimeout(r, 1400));
-    setResult(analyzeResume(text, user));
-    setLoading(false);
+  function analyze() {
+    if (!tooShort) void start();
   }
 
   return (
@@ -54,10 +51,11 @@ export function ResumeAnalyzer() {
           placeholder="Paste your resume text here…"
           className="min-h-64"
         />
-        <Button onClick={analyze} disabled={!text.trim() || loading} className="mt-3 w-full">
+        <Button onClick={analyze} disabled={tooShort || loading} className="mt-3 w-full">
           {loading ? <Loader2 className="animate-spin" /> : <Wand2 />}
           {loading ? "Analyzing…" : "Analyze resume"}
         </Button>
+        <AiStatus source={source} error={error} />
       </div>
 
       <div className="min-h-64">

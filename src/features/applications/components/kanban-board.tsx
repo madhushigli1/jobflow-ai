@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { Skeleton } from "@/shared/ui";
 import { cn } from "@/shared/utils/cn";
 import type { Application, ApplicationStage } from "@/shared/types";
@@ -65,6 +65,7 @@ export function KanbanBoard({
                     key={app.id}
                     application={app}
                     dragging={draggingId === app.id}
+                    onMove={(stage) => onMove(app.id, stage)}
                     onDragStart={() => setDraggingId(app.id)}
                     onDragEnd={() => {
                       setDraggingId(null);

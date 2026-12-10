@@ -57,10 +57,11 @@ export function Select<T extends string>({
 
   const selected = options.find((o) => o.value === value);
 
-  // Keep the active descendant synced to the selection whenever we open.
-  React.useEffect(() => {
-    if (open) setActive(selectedIndex);
-  }, [open, selectedIndex]);
+  // Opening always starts the active descendant on the current selection.
+  function openList() {
+    setActive(selectedIndex);
+    setOpen(true);
+  }
 
   // Close on outside pointer / Escape, and keep the active option in view.
   React.useEffect(() => {
@@ -83,12 +84,12 @@ export function Select<T extends string>({
     switch (e.key) {
       case "ArrowDown":
         e.preventDefault();
-        if (!open) setOpen(true);
+        if (!open) openList();
         else setActive((i) => Math.min(options.length - 1, i + 1));
         break;
       case "ArrowUp":
         e.preventDefault();
-        if (!open) setOpen(true);
+        if (!open) openList();
         else setActive((i) => Math.max(0, i - 1));
         break;
       case "Home":
@@ -107,7 +108,7 @@ export function Select<T extends string>({
       case " ":
         e.preventDefault();
         if (open) commit(active);
-        else setOpen(true);
+        else openList();
         break;
       case "Escape":
         if (open) {
@@ -134,7 +135,7 @@ export function Select<T extends string>({
         aria-activedescendant={open ? optionId(active) : undefined}
         aria-label={aria["aria-label"]}
         aria-labelledby={labelledBy}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
         className={cn(
           "flex h-12 w-full items-center justify-between gap-3 border-2 border-foreground bg-card px-3.5 text-sm font-medium outline-none transition-shadow focus-visible:shadow-brutal-sm",

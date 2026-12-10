@@ -1,7 +1,8 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +34,21 @@ class Settings(BaseSettings):
 
     sentry_dsn: str | None = None
     otel_exporter_otlp_endpoint: str | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def use_asyncpg(cls, url: str) -> str:
+        parts = urlsplit(url)
+        scheme = (
+            "postgresql+asyncpg" if parts.scheme in {"postgres", "postgresql"} else parts.scheme
+        )
+        params = []
+        for key, value in parse_qsl(parts.query):
+            if key == "sslmode":
+                params.append(("ssl", value))
+            elif key != "channel_binding":
+                params.append((key, value))
+        return urlunsplit(parts._replace(scheme=scheme, query=urlencode(params)))
 
     @property
     def is_production(self) -> bool:

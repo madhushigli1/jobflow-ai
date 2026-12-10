@@ -2,33 +2,51 @@
 
 ## Prerequisites
 
-- Node.js 20+
-- npm
+- Node.js 24+ and npm
+- [uv](https://docs.astral.sh/uv/) for the Python backend
+- Docker, or a local PostgreSQL and Redis
 
 ## Install
 
 ```bash
 npm install
+cd backend && uv sync && cp .env.example .env && cd ..
 ```
 
 ## Run
 
 ```bash
-npm run dev      # http://localhost:3000, Turbopack
+docker compose up --build -d    # Postgres, Redis, and the API on :8000
+npm run dev                     # http://localhost:3000, then "Try the demo"
 ```
 
-No environment variables and no backend are required. All data is served from an
-in-memory mock API (`src/shared/lib/mock-db.ts`) with simulated network latency,
-so loading states — skeletons, disabled buttons, optimistic UI — are real and
-visible during local development.
+The frontend reads `BACKEND_URL` (default `http://localhost:8000`). The API
+runs migrations and seeds the job catalogue when its container starts. Without
+`ANTHROPIC_API_KEY` in `backend/.env`, the AI tools use the built-in fallback.
 
 ## Other scripts
 
 ```bash
-npm run build    # production build
-npm run start    # serve the production build
-npm run lint      # eslint
+npm run build       # production build
+npm run start       # serve the production build
+npm run lint        # eslint
+npm run typecheck   # tsc
+npm test            # Vitest unit tests
+npm run test:e2e    # Playwright against the real API
+cd backend && uv run pytest && uv run ruff check .
 ```
+
+## Changing the database
+
+Edit `backend/app/models.py`, then generate and review a migration:
+
+```bash
+cd backend
+uv run alembic revision --autogenerate -m "describe the change"
+uv run alembic upgrade head
+```
+
+CI runs `alembic check`, so a model change without a migration fails the build.
 
 ## Adding a new feature
 
@@ -37,9 +55,9 @@ feature. Everything a feature needs from outside its own folder comes from
 `shared/`.
 
 1. Create `src/features/<name>/` with `components/`, and `hooks/` or `lib/` as needed.
-2. If the feature needs data, add methods to `src/shared/lib/api-client.ts` and,
-   if it needs seed data, to `src/shared/lib/mock-db.ts` — components should never
-   read from the mock DB directly.
+2. If the feature needs data, add an endpoint under `backend/app/routers/` and a
+   matching method to `src/shared/lib/api-client.ts`. Components never call
+   `fetch` directly.
 3. Export the feature's public surface from a single `src/features/<name>/index.ts`
    barrel. Nothing outside the feature should import a path deeper than that barrel.
 4. Wire it up from `src/app/<route>/page.tsx` — routes stay thin and only compose

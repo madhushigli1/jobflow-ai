@@ -26,6 +26,8 @@ export function useSession() {
   const signOut = React.useCallback(async () => {
     await api.auth.logout().catch(() => undefined);
     setUser(null);
+    // A full reload drops the client router cache, so no signed-in page can be shown from memory.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/");
   }, []);
 

@@ -10,16 +10,22 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Container, Badge, ScoreRing } from "@/shared/ui";
-import { cn } from "@/shared/utils/cn";
 import { formatSalary, timeAgo } from "@/shared/utils/format";
-import { user } from "@/shared/lib/mock-db";
-import type { Job } from "@/shared/types";
+import type { Job, JobDetail as JobDetailData } from "@/shared/types";
 import { ApplyButton } from "./apply-button";
 import { JobCard } from "./job-card";
 
-export function JobDetail({ job, related }: { job: Job; related: Job[] }) {
+export function JobDetail({
+  job,
+  related,
+  skills,
+}: {
+  job: JobDetailData;
+  related: Job[];
+  skills: string[];
+}) {
   const matchedSkills = job.tags.filter((t) =>
-    user.skills.some((s) => s.toLowerCase() === t.toLowerCase()),
+    skills.some((s) => s.toLowerCase() === t.toLowerCase()),
   );
 
   return (
@@ -94,7 +100,7 @@ export function JobDetail({ job, related }: { job: Job; related: Job[] }) {
               </div>
               <ScoreRing value={job.matchScore} size={60} />
             </div>
-            <ApplyButton className="mt-5" />
+            <ApplyButton jobId={job.id} initial={job.application} className="mt-5" />
           </div>
 
           {/* AI match breakdown */}

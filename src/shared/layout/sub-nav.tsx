@@ -18,7 +18,7 @@ export function SubNav({ items, layoutId = "subnav" }: { items: NavItem[]; layou
             key={item.href}
             href={item.href}
             className={cn(
-              "label relative px-5 py-2.5 transition-colors",
+              "label relative isolate px-5 py-2.5 transition-colors",
               i > 0 && "border-l-2 border-foreground",
               active ? "text-background" : "text-foreground hover:bg-muted",
             )}

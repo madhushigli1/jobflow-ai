@@ -4,8 +4,9 @@ import * as React from "react";
 import { motion } from "motion/react";
 import { Target, Loader2, Check, X } from "lucide-react";
 import { Button, Textarea, ScoreRing } from "@/shared/ui";
-import { user } from "@/shared/lib/mock-db";
-import { scoreMatch, type MatchResult } from "../lib/simulate";
+import { api } from "@/shared/lib/api-client";
+import { useAiRequest } from "../lib/use-ai-request";
+import { AiStatus } from "./ai-status";
 
 const SAMPLE = `We're hiring a Senior Frontend Engineer to build performant, accessible
 interfaces in React, Next.js, and TypeScript. You'll own a design system,
@@ -14,16 +15,12 @@ with design. Tailwind CSS experience is a plus.`;
 
 export function MatchScorer() {
   const [text, setText] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [result, setResult] = React.useState<MatchResult | null>(null);
+  const run = React.useCallback((signal: AbortSignal) => api.ai.scoreMatch(text, signal), [text]);
+  const { result, source, error, loading, start } = useAiRequest("match_score", run);
+  const tooShort = text.trim().length < 50;
 
-  async function score() {
-    if (!text.trim()) return;
-    setLoading(true);
-    setResult(null);
-    await new Promise((r) => setTimeout(r, 1100));
-    setResult(scoreMatch(text, user));
-    setLoading(false);
+  function score() {
+    if (!tooShort) void start();
   }
 
   return (
@@ -44,10 +41,11 @@ export function MatchScorer() {
           placeholder="Paste the full job description to score your fit…"
           className="min-h-64"
         />
-        <Button onClick={score} variant="accent" disabled={!text.trim() || loading} className="mt-3 w-full">
+        <Button onClick={score} variant="accent" disabled={tooShort || loading} className="mt-3 w-full">
           {loading ? <Loader2 className="animate-spin" /> : <Target />}
           {loading ? "Scoring…" : "Score my fit"}
         </Button>
+        <AiStatus source={source} error={error} />
       </div>
 
       <div className="grid min-h-64 place-items-center border-2 border-foreground bg-card p-6">

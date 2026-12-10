@@ -8,12 +8,16 @@ import { Menu, X } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { mainNav } from "@/config/navigation";
 import { buttonVariants } from "@/shared/ui";
+import { useSession } from "@/features/auth";
 import { Logo } from "./logo";
 
 export function Navbar() {
   const pathname = usePathname();
   const [scrolled, setScrolled] = React.useState(false);
-  const [open, setOpen] = React.useState(false);
+  // The menu remembers the path it was opened on, so navigating closes it.
+  const [openOn, setOpenOn] = React.useState<string | null>(null);
+  const open = openOn === pathname;
+  const { user, ready, signOut } = useSession();
 
   React.useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -21,8 +25,6 @@ export function Navbar() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  React.useEffect(() => setOpen(false), [pathname]);
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -59,18 +61,32 @@ export function Navbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 md:flex">
-          <Link href="/dashboard" className="label text-muted-foreground transition-colors hover:text-foreground">
-            Sign in
-          </Link>
-          <Link href="/jobs" className={buttonVariants({ variant: "accent", size: "sm" })}>
-            Get started
-          </Link>
+        <div className={cn("hidden items-center gap-3 md:flex", !ready && "invisible")}>
+          {user ? (
+            <>
+              <span className="label text-muted-foreground">{user.name.split(" ")[0]}</span>
+              <button
+                onClick={() => void signOut()}
+                className={buttonVariants({ variant: "secondary", size: "sm" })}
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="label text-muted-foreground transition-colors hover:text-foreground">
+                Sign in
+              </Link>
+              <Link href="/login" className={buttonVariants({ variant: "accent", size: "sm" })}>
+                Try the demo
+              </Link>
+            </>
+          )}
         </div>
 
         <button
           className="grid size-10 place-items-center border-2 border-foreground bg-card text-foreground md:hidden"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpenOn(open ? null : pathname)}
           aria-label={open ? "Close menu" : "Open menu"}
           aria-expanded={open}
         >
@@ -100,12 +116,21 @@ export function Navbar() {
                   {item.label}
                 </Link>
               ))}
-              <Link
-                href="/jobs"
-                className={cn(buttonVariants({ variant: "accent", size: "md" }), "mt-4")}
-              >
-                Get started
-              </Link>
+              {user ? (
+                <button
+                  onClick={() => void signOut()}
+                  className={cn(buttonVariants({ variant: "secondary", size: "md" }), "mt-4")}
+                >
+                  Sign out
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  className={cn(buttonVariants({ variant: "accent", size: "md" }), "mt-4")}
+                >
+                  Sign in or try the demo
+                </Link>
+              )}
             </div>
           </motion.div>
         )}

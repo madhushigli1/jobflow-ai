@@ -29,7 +29,10 @@ export function AreaChart({
   const pad = { top: 16, right: 12, bottom: 28, left: 30 };
   const innerW = W - pad.left - pad.right;
   const innerH = H - pad.top - pad.bottom;
-  const max = Math.max(...series.flatMap((s) => s.values), 1) * 1.15;
+  const ticks = 4;
+  // Round the top up to a multiple of the tick count so every gridline is a whole number.
+  const peak = Math.max(...series.flatMap((s) => s.values), 1) * 1.15;
+  const max = Math.max(ticks, Math.ceil(peak / ticks) * ticks);
   const [hover, setHover] = React.useState<number | null>(null);
 
   const x = (i: number) => pad.left + (i / (labels.length - 1)) * innerW;
@@ -39,8 +42,6 @@ export function AreaChart({
     vals.map((v, i) => `${i === 0 ? "M" : "L"} ${x(i)} ${y(v)}`).join(" ");
   const areaPath = (vals: number[]) =>
     `${linePath(vals)} L ${x(vals.length - 1)} ${pad.top + innerH} L ${x(0)} ${pad.top + innerH} Z`;
-
-  const ticks = 4;
 
   return (
     <div className="relative">
@@ -160,15 +161,17 @@ export function DonutChart({
   const stroke = 22;
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  let offset = 0;
+  const lengths = data.map((d) => (d.value / total) * circ);
+  const offsets = lengths.map((_, i) => lengths.slice(0, i).reduce((sum, len) => sum + len, 0));
 
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-center">
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90">
           {data.map((d, i) => {
-            const len = (d.value / total) * circ;
-            const seg = (
+            const len = lengths[i];
+            const offset = offsets[i];
+            return (
               <motion.circle
                 key={i}
                 cx={size / 2}
@@ -185,8 +188,6 @@ export function DonutChart({
                 transition={{ duration: 0.5, delay: i * 0.1 }}
               />
             );
-            offset += len;
-            return seg;
           })}
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">

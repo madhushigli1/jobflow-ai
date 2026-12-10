@@ -536,7 +536,7 @@
       },
       "stage": "offer",
       "appliedAt": "2026-05-20T09:00:00Z",
-      "nextStep": "Review offer letter by Jun 16",
+      "nextStep": "Review offer letter this week",
       "notes": "Strong team fit. Comp negotiation in progress.",
       "timeline": [
         {
@@ -580,7 +580,7 @@
       },
       "stage": "interview",
       "appliedAt": "2026-06-01T09:00:00Z",
-      "nextStep": "System design round — Jun 14, 11:00 AM",
+      "nextStep": "System design round on Thursday, 11:00 AM",
       "notes": "Recruiter very responsive. Prep DS/system design.",
       "timeline": [
         {
@@ -616,7 +616,7 @@
       },
       "stage": "interview",
       "appliedAt": "2026-06-02T09:00:00Z",
-      "nextStep": "Take-home review call — Jun 13",
+      "nextStep": "Take-home review call on Friday",
       "timeline": [
         {
           "label": "Applied",

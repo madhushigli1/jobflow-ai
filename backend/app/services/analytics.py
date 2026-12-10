@@ -83,7 +83,8 @@ async def summary(session: AsyncSession, user: User) -> AnalyticsOut:
     )
     by_mode = dict(mode_rows.all())
 
-    jobs = list((await session.scalars(select(Job))).unique())
+    tracked = select(Application.job_id).where(Application.user_id == user.id)
+    jobs = list((await session.scalars(select(Job).where(Job.id.not_in(tracked)))).unique())
     jobs.sort(key=lambda job: (-match_score(user.skills, job), job.id))
 
     return AnalyticsOut(

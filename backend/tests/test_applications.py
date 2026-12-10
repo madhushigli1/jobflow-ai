@@ -81,7 +81,11 @@ async def test_analytics_for_demo_user(demo_client: AsyncClient) -> None:
         "Offer",
     ]
     assert sum(item["value"] for item in body["byWorkMode"]) == 8
-    assert len(body["topMatches"]) == 4
+    tracked = {
+        app["job"]["id"] for app in (await demo_client.get("/api/applications")).json()["data"]
+    }
+    assert len(body["topMatches"]) == 2
+    assert not tracked & {match["id"] for match in body["topMatches"]}
 
 
 async def test_profile_update(client: AsyncClient) -> None:

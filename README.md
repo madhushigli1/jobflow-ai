@@ -32,6 +32,17 @@
   <a href="docs/README.md">Full Docs</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/madhushigli1/jobflow-ai/blob/main/docs/assets/jobflow-ai-film.mp4">
+    <img src="docs/assets/jobflow-ai-film.webp" width="800" alt="JobFlow AI in motion: a search, a role on the board moving from Applied to Offer, and two tabs that stay in step" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/madhushigli1/jobflow-ai/blob/main/docs/assets/jobflow-ai-film.mp4"><strong>Watch the film with sound</strong></a> (52 seconds) •
+  <a href="https://madhushigli.cloud/work/jobflow-ai"><strong>Try it in your browser</strong></a> (sample data)
+</p>
+
 ---
 
 JobFlow AI matches job seekers to roles by AI fit score, tracks every application on a Kanban board across five stages, and ships three AI tools — resume analyzer, cover-letter generator, match scorer — that sharpen an application before it goes out. It is a full stack app: a Next.js 16 App Router frontend on a FastAPI backend with PostgreSQL and Redis, real accounts with a one-click demo, and AI features powered by Claude with a built-in fallback, so the demo works with or without an API key.
